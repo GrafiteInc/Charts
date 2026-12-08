@@ -620,7 +620,14 @@ class Chart
         $datasets = json_encode($this->formatDatasets());
 
         if (! is_null($this->api_url)) {
-            $chartApiUrl = "let {$id}_api_url = \"{$this->api_url}\";";
+            // Serialize as a JS string literal: escapes quotes, backslashes,
+            // line terminators and <, >, &, ' so the value can neither end
+            // the string nor close the surrounding <script> element.
+            $encodedApiUrl = json_encode(
+                (string) $this->api_url,
+                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
+            );
+            $chartApiUrl = "let {$id}_api_url = {$encodedApiUrl};";
             $chartLoader = "fetch({$id}_api_url)
                 .then(data => data.json())
                 .then(data => { {$id}_create(data) });";
