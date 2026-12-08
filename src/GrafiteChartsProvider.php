@@ -34,7 +34,7 @@ class GrafiteChartsProvider extends ServiceProvider
      */
     public function register()
     {
-        $this->app->singleton(ChartAssets::class, function ($app) {
+        $this->app->scoped(ChartAssets::class, function ($app) {
             return new ChartAssets($app);
         });
 

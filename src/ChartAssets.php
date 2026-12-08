@@ -2,8 +2,7 @@
 
 namespace Grafite\Charts;
 
-use MatthiasMullie\Minify\JS;
-use MatthiasMullie\Minify\CSS;
+use Grafite\Charts\Support\Html;
 
 class ChartAssets
 {
@@ -42,7 +41,7 @@ class ChartAssets
     public function cdn()
     {
         return "<!-- Chart CDN -->\n".collect($this->cdn)->map(function ($source) {
-            return "<script src=\"{$source}\"></script>";
+            return $this->scriptTag($source);
         })->implode("\n");
     }
 
@@ -55,7 +54,7 @@ class ChartAssets
     public function addStylesheets($stylesheets)
     {
         foreach ($stylesheets as $sheet) {
-            $this->stylesheets[] = '<link href="' . $sheet . '" rel="stylesheet">';
+            $this->stylesheets[] = $this->stylesheetTag($sheet);
         }
 
         return $this;
@@ -70,14 +69,17 @@ class ChartAssets
     public function addScripts($scripts)
     {
         foreach ($scripts as $script) {
-            $this->scripts[] = '<script src="' . $script . '"></script>';
+            $this->scripts[] = $this->scriptTag($script);
         }
 
         return $this;
     }
 
     /**
-     * Add field Styles code to a form
+     * Add raw CSS to the rendered <style> block.
+     *
+     * Trusted code only: the value is emitted verbatim, so never pass
+     * request- or database-derived input.
      *
      * @param string $styles
      * @return self
@@ -92,7 +94,10 @@ class ChartAssets
     }
 
     /**
-     * Add field JS code to a form
+     * Add raw JavaScript to the rendered module <script> block.
+     *
+     * Trusted code only: the value is emitted verbatim, so never pass
+     * request- or database-derived input.
      *
      * @param string $js
      * @return self
@@ -108,17 +113,12 @@ class ChartAssets
 
     protected function compileStyles($type, $nonce)
     {
-        $nonce = $nonce ? ' nonce="' . $nonce . '"' : '';
+        $nonce = $this->nonceAttribute($nonce);
         $output = "<!-- Chart Stylesheets -->\n";
 
         if (in_array($type, ['all', 'styles'])) {
             $output .= collect($this->stylesheets)->unique()->implode("\n");
             $styles = collect($this->styles)->unique()->implode("\n");
-
-            if (app()->environment('production')) {
-                $minifierCSS = new CSS();
-                $styles = $minifierCSS->add($styles)->minify();
-            }
 
             $output .= "<!-- Chart Styles -->\n<style {$nonce}>\n{$styles}\n</style>\n";
         }
@@ -128,21 +128,49 @@ class ChartAssets
 
     protected function compileScripts($type, $nonce)
     {
-        $nonce = $nonce ? ' nonce="' . $nonce . '"' : '';
+        $nonce = $this->nonceAttribute($nonce);
         $output = "<!-- Chart Script Sources -->\n";
 
         if (in_array($type, ['all', 'scripts'])) {
             $output .= collect($this->scripts)->unique()->implode("\n");
             $js = collect($this->js)->unique()->implode("\n");
 
-            if (app()->environment('production')) {
-                $minifierJS = new JS();
-                $js = $minifierJS->add($js)->minify();
-            }
-
             $output .= "<!-- Chart Scripts -->\n<script type=\"module\" {$nonce}>\n{$js}\n</script>\n";
         }
 
         return $output;
+    }
+
+    /**
+     * Build a script tag for a validated, attribute-encoded source.
+     *
+     * @param string $source
+     * @return string
+     */
+    protected function scriptTag($source)
+    {
+        return '<script src="' . Html::assetUrl($source) . '"></script>';
+    }
+
+    /**
+     * Build a stylesheet link for a validated, attribute-encoded source.
+     *
+     * @param string $source
+     * @return string
+     */
+    protected function stylesheetTag($source)
+    {
+        return '<link href="' . Html::assetUrl($source) . '" rel="stylesheet">';
+    }
+
+    /**
+     * Build the CSP nonce attribute, encoded for an HTML attribute.
+     *
+     * @param mixed $nonce
+     * @return string
+     */
+    protected function nonceAttribute($nonce)
+    {
+        return $nonce ? ' nonce="' . Html::attr($nonce) . '"' : '';
     }
 }

@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 ----
 
+## [v3.2.0] - 2026-12-08
+
+### Fix
+- add contextual escaping for rendered output
+- escape API URL in chart script
+- scope ChartAssets binding per request
+
+### Performance
+- stop runtime minification of chart assets
+
 ## [v3.1.1] - 2026-11-16
 
 ### Fix(chart)
