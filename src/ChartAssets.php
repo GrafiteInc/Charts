@@ -2,9 +2,6 @@
 
 namespace Grafite\Charts;
 
-use MatthiasMullie\Minify\JS;
-use MatthiasMullie\Minify\CSS;
-
 class ChartAssets
 {
     public $stylesheets = [];
@@ -115,11 +112,6 @@ class ChartAssets
             $output .= collect($this->stylesheets)->unique()->implode("\n");
             $styles = collect($this->styles)->unique()->implode("\n");
 
-            if (app()->environment('production')) {
-                $minifierCSS = new CSS();
-                $styles = $minifierCSS->add($styles)->minify();
-            }
-
             $output .= "<!-- Chart Styles -->\n<style {$nonce}>\n{$styles}\n</style>\n";
         }
 
@@ -134,11 +126,6 @@ class ChartAssets
         if (in_array($type, ['all', 'scripts'])) {
             $output .= collect($this->scripts)->unique()->implode("\n");
             $js = collect($this->js)->unique()->implode("\n");
-
-            if (app()->environment('production')) {
-                $minifierJS = new JS();
-                $js = $minifierJS->add($js)->minify();
-            }
 
             $output .= "<!-- Chart Scripts -->\n<script type=\"module\" {$nonce}>\n{$js}\n</script>\n";
         }

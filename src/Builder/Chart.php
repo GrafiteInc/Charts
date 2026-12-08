@@ -4,7 +4,6 @@ namespace Grafite\Charts\Builder;
 
 use Exception;
 use Illuminate\Support\Str;
-use MatthiasMullie\Minify\JS;
 use Grafite\Charts\ChartAssets;
 use Illuminate\Support\Collection;
 
@@ -602,9 +601,9 @@ class Chart
     /**
      * Build the raw JavaScript for the chart and register it with the asset bag.
      *
-     * The result is intentionally left un-minified: ChartAssets minifies the
-     * combined script bundle once (in production) when it is rendered, so
-     * minifying here as well would be duplicated, throwaway work.
+     * The output is emitted as-is (no runtime minification): it embeds
+     * request-specific data, so minifying it would cost CPU on every request
+     * for little gain over HTTP compression.
      *
      * @return string
      */
@@ -711,13 +710,13 @@ EOT;
     }
 
     /**
-     * Generate and minify JavaScript required to render the chart.
+     * Generate the JavaScript required to render the chart.
      *
      * @return string
      */
     public function script()
     {
-        return (new JS())->add($this->buildScript())->minify();
+        return $this->buildScript();
     }
 
     /**
