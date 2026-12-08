@@ -3,8 +3,10 @@
 namespace Grafite\Charts\Builder;
 
 use Exception;
+use InvalidArgumentException;
 use Illuminate\Support\Str;
 use Grafite\Charts\ChartAssets;
+use Grafite\Charts\Support\Html;
 use Illuminate\Support\Collection;
 
 class Chart
@@ -311,11 +313,79 @@ class Chart
     /**
      * Get the DOM id used by the rendered chart canvas.
      *
+     * The id doubles as a JavaScript identifier in the generated script, so
+     * it must be a plain identifier: letters, digits and underscores, not
+     * starting with a digit.
+     *
+     * @throws \InvalidArgumentException
      * @return string
      */
     public function getId()
     {
+        if (! is_string($this->id) || ! preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $this->id)) {
+            throw new InvalidArgumentException(
+                'Chart id must contain only letters, digits and underscores, and may not start with a digit.'
+            );
+        }
+
         return $this->id . '_chart';
+    }
+
+    /**
+     * Normalize and validate a chart dimension (width or height).
+     *
+     * Numbers become pixel values; otherwise only "<number>px" and
+     * "<number>%" are accepted.
+     *
+     * @param mixed $value
+     * @throws \InvalidArgumentException
+     * @return string
+     */
+    protected function dimension($value)
+    {
+        $value = is_string($value) ? trim($value) : $value;
+
+        if (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value))) {
+            $value = $value . 'px';
+        }
+
+        if (! is_string($value) || ! preg_match('/^\d+(\.\d+)?(px|%)$/', $value)) {
+            throw new InvalidArgumentException('Chart width and height must be a number, "<number>px" or "<number>%".');
+        }
+
+        return $value;
+    }
+
+    /**
+     * Validate a CSS color used in the loader markup.
+     *
+     * Accepts hex colors, named colors, rgb()/rgba()/hsl()/hsla() and
+     * var(--custom-property).
+     *
+     * @param mixed $value
+     * @throws \InvalidArgumentException
+     * @return string
+     */
+    protected function color($value)
+    {
+        $value = is_string($value) ? trim($value) : $value;
+
+        $patterns = [
+            '/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/',
+            '/^[a-zA-Z]+$/',
+            '/^(?:rgb|rgba|hsl|hsla)\([0-9.,%\/ ]+\)$/i',
+            '/^var\(--[A-Za-z0-9_-]+\)$/',
+        ];
+
+        if (is_string($value)) {
+            foreach ($patterns as $pattern) {
+                if (preg_match($pattern, $value)) {
+                    return $value;
+                }
+            }
+        }
+
+        throw new InvalidArgumentException('Chart loader color must be a hex, named, rgb(a), hsl(a) or var(--name) color.');
     }
 
     /**
@@ -476,13 +546,8 @@ class Chart
             ];
         }
 
-        if (! Str::contains($this->height, '%') && ! Str::contains($this->height, 'px')) {
-            $this->height = $this->height . 'px';
-        }
-
-        if (! Str::contains($this->width, '%') && ! Str::contains($this->width, 'px')) {
-            $this->width = $this->width . 'px';
-        }
+        $this->height = $this->dimension($this->height);
+        $this->width = $this->dimension($this->width);
 
         $this->labels = $this->labels();
         $this->datasets = $this->datasets();
@@ -610,6 +675,12 @@ class Chart
     protected function buildScript()
     {
         $id = $this->getId();
+        $height = $this->dimension($this->height);
+        $width = $this->dimension($this->width);
+        $type = json_encode(
+            (string) $this->type,
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
+        );
 
         $refresh = '';
         $onHover = '';
@@ -648,8 +719,8 @@ class Chart
                 .then(data => {
                     document.getElementById("{$id}_loader").style.display = 'none';
                     document.getElementById("{$id}").style.display = 'block';
-                    document.getElementById("{$id}").style.height = '{$this->height}';
-                    document.getElementById("{$id}").style.width = '{$this->width}';
+                    document.getElementById("{$id}").style.height = '{$height}';
+                    document.getElementById("{$id}").style.width = '{$width}';
                     {$id}.data.datasets = data;
                     {$id}.update();
                 });
@@ -670,11 +741,11 @@ EOT;
         {$id}_rendered = true;
         document.getElementById("{$id}_loader").style.display = 'none';
         document.getElementById("{$id}").style.display = 'block';
-        document.getElementById("{$id}").style.height = '{$this->height}';
-        document.getElementById("{$id}").style.width = '{$this->width}';
+        document.getElementById("{$id}").style.height = '{$height}';
+        document.getElementById("{$id}").style.width = '{$width}';
         window.{$id} = new Chart(document.getElementById("{$id}").getContext("2d"), {
             plugins: {$this->getFeatures()},
-            type: "{$this->type}",
+            type: {$type},
             data: {
                 labels: {$labels},
                 datasets: data
@@ -734,19 +805,22 @@ EOT;
     public function html()
     {
         $opacity = ($this->loader) ? 1 : 0;
-        $id = $this->getId();
+        $id = Html::attr($this->getId());
+        $height = Html::attr($this->dimension($this->height));
+        $width = Html::attr($this->dimension($this->width));
+        $color = Html::attr($this->color($this->loaderColor));
 
         $this->cdn();
         $this->buildScript();
 
         $loader = <<<EOT
-<div id="{$id}_loader" style="display: flex; justify-content: center; opacity: {$opacity}; align-items: center; width: {$this->width}; height: {$this->height};">
+<div id="{$id}_loader" style="display: flex; justify-content: center; opacity: {$opacity}; align-items: center; width: {$width}; height: {$height};">
     <svg width="50" height="50" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg">
         <defs>
             <linearGradient x1="8.042%" y1="0%" x2="65.682%" y2="23.865%" id="a">
-                <stop stop-color="{$this->loaderColor}" stop-opacity="0" offset="0%"/>
-                <stop stop-color="{$this->loaderColor}" stop-opacity=".631" offset="63.146%"/>
-                <stop stop-color="{$this->loaderColor}" offset="100%"/>
+                <stop stop-color="{$color}" stop-opacity="0" offset="0%"/>
+                <stop stop-color="{$color}" stop-opacity=".631" offset="63.146%"/>
+                <stop stop-color="{$color}" offset="100%"/>
             </linearGradient>
         </defs>
         <g fill="none" fill-rule="evenodd">
@@ -760,7 +834,7 @@ EOT;
                         dur="0.9s"
                         repeatCount="indefinite" />
                 </path>
-                <circle fill="{$this->loaderColor}" cx="36" cy="18" r="1">
+                <circle fill="{$color}" cx="36" cy="18" r="1">
                     <animateTransform
                         attributeName="transform"
                         type="rotate"
@@ -776,7 +850,7 @@ EOT;
 EOT;
 
         return <<<EOT
-<canvas style="display: none;" id="{$id}" height="{$this->height}" width="{$this->width}"></canvas>
+<canvas style="display: none;" id="{$id}" height="{$height}" width="{$width}"></canvas>
 {$loader}
 EOT;
     }
@@ -784,15 +858,19 @@ EOT;
     /**
      * Reset the zoom of the chart to 0
      *
+     * The class is attribute-encoded and the text is HTML-escaped. To render
+     * trusted markup (e.g. an icon) pass an Illuminate\Support\HtmlString.
+     *
      * @param string $class
-     * @param string $text
+     * @param string|\Illuminate\Contracts\Support\Htmlable $text
      * @return string
      */
     public function resetZoomButton($class = 'btn btn-sm btn-outline-primary', $text = 'Reset Zoom')
     {
-        $chartId = $this->getId();
+        $chartId = Html::attr($this->getId());
 
-        return '<button class="' . $class . '" onclick="window.' . $chartId . '.resetZoom();">' . $text . '</button>';
+        return '<button class="' . Html::attr($class) . '" onclick="window.' . $chartId . '.resetZoom();">'
+            . Html::text($text) . '</button>';
     }
 
     /**
