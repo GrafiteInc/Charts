@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 ----
 
+## [v3.2.2] - 2026-12-23
+
+### Fix
+- require patched phpunit releases
+
 ## [v3.2.1] - 2026-12-23
 
 ### Fix
